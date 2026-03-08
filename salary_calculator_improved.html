@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>給与計算シミュレーター（令和8年度・改良版）</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            background-color: #f6f7fb;
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+        form {
+            background: #fff;
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        label {
+            display: block;
+            margin-top: 0.8rem;
+        }
+        input[type="number"], select {
+            width: 100%;
+            padding: 0.4rem;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            margin-top: 1rem;
+            padding: 0.6rem 1.2rem;
+            border: none;
+            background: #007acc;
+            color: #fff;
+            font-size: 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #005fa3;
+        }
+        .result {
+            margin-top: 1.5rem;
+            background: #fff;
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .result table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .result th, .result td {
+            padding: 0.4rem 0.5rem;
+            border-bottom: 1px solid #ddd;
+            text-align: right;
+        }
+        .result th {
+            text-align: left;
+            background-color: #f0f2f7;
+        }
+        .note {
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 0.2rem;
+        }
+    </style>
+</head>
+<body>
+<h1>給与計算シミュレーター（令和8年度改良版）</h1>
+<p>
+    このツールは、全国健康保険協会（協会けんぽ）の令和8年度保険料率表を用いて都道府県別の健康保険料率を選択できるようにし、
+    介護保険料率や子ども・子育て支援金、雇用保険料率など最新の制度を反映しています。
+    月額の額面給与、残業代、通勤手当（非課税部分）を入力し、年齢区分と扶養親族数を選択すると、手取り額と事業主負担額、年間換算額を表示します。
+    ※あくまで概算ですので、実際の給与計算とは異なる場合があります。
+</p>
+
+<form id="salaryForm">
+    <label for="salary">月額給与（基本給＋固定手当：課税）<span class="note">（円。必須）</span></label>
+    <input type="number" id="salary" placeholder="300000" min="0" step="1000" required>
+
+    <label for="overtime">月想定残業代（課税）<span class="note">（円。空欄は0円）</span></label>
+    <input type="number" id="overtime" placeholder="0" min="0" step="1000">
+
+    <label for="commute">通勤手当（非課税）<span class="note">（円。公共交通機関の場合は15万円/月まで非課税）</span></label>
+    <input type="number" id="commute" placeholder="10000" min="0" step="100">
+
+    <label for="prefecture">就業地（都道府県）</label>
+    <select id="prefecture">
+        <!-- Prefecture options will be populated via script -->
+    </select>
+
+    <label for="ageCategory">年齢区分</label>
+    <select id="ageCategory">
+        <option value="under40">39歳以下</option>
+        <option value="40to64">40〜64歳</option>
+        <option value="65over">65歳以上</option>
+    </select>
+
+    <label for="dependents">扶養親族等の人数<span class="note">（配偶者と16歳以上の親族の人数。収入130万円未満が対象）</span></label>
+    <select id="dependents">
+        <option value="0">0人</option>
+        <option value="1">1人</option>
+        <option value="2">2人</option>
+        <option value="3">3人</option>
+        <option value="4">4人</option>
+        <option value="5">5人</option>
+        <option value="6">6人</option>
+        <option value="7">7人以上</option>
+    </select>
+
+    <label for="industryRate">労災保険率<span class="note">（事業主負担：‰（千分率）で入力。業種により異なります。空欄は0）</span></label>
+    <input type="number" id="industryRate" placeholder="3" min="0" max="100" step="0.1">
+
+    <button type="button" onclick="calculateSalary()">月収/年収の手取り額を計算する</button>
+</form>
+
+<div class="result" id="result" style="display:none">
+    <h2>計算結果</h2>
+    <table>
+        <thead>
+        <tr><th>項目</th><th>従業員負担（月額）</th><th>事業主負担（月額）</th></tr>
+        </thead>
+        <tbody id="breakdownBody"></tbody>
+        <tfoot id="summaryFoot"></tfoot>
+    </table>
+    <p class="note">
+        ※上記計算結果は協会けんぽの令和8年度都道府県別保険料率【805398291529350†L302-L517】および介護保険料率1.62％【805398291529350†L687-L687】、
+        厚生年金保険料率18.3％【335169319671034†L214-L216】、雇用保険料率1.35％（労働者0.5％・事業主0.85％）【83758560366292†L42-L55】、
+        子ども・子育て拠出金率0.36％【852076611167117†L38-L40】、子ども・子育て支援金率0.23％【76711944467675†L64-L67】
+        に基づいた概算です。住民税や年末調整等は含んでいません。半端は四捨五入して1円単位に丸めています。
+    </p>
+</div>
+
+<script>
+// 令和8年度協会けんぽ健康保険料率（都道府県別）
+// 出典: 全国健康保険協会「令和8年度都道府県単位保険料率」【805398291529350†L302-L517】【805398291529350†L590-L686】
+const prefectureRates = {
+    "北海道": 0.1028,
+    "青森県": 0.0985,
+    "岩手県": 0.0951,
+    "宮城県": 0.1010,
+    "秋田県": 0.1001,
+    "山形県": 0.0975,
+    "福島県": 0.0950,
+    "茨城県": 0.0952,
+    "栃木県": 0.0982,
+    "群馬県": 0.0968,
+    "埼玉県": 0.0967,
+    "千葉県": 0.0973,
+    "東京都": 0.0985,
+    "神奈川県": 0.0992,
+    "新潟県": 0.0921,
+    "富山県": 0.0959,
+    "石川県": 0.0970,
+    "福井県": 0.0971,
+    "山梨県": 0.0955,
+    "長野県": 0.0963,
+    "岐阜県": 0.0980,
+    "静岡県": 0.0961,
+    "愛知県": 0.0993,
+    "三重県": 0.0977,
+    "滋賀県": 0.0988,
+    "京都府": 0.0989,
+    "大阪府": 0.1013,
+    "兵庫県": 0.1012,
+    "奈良県": 0.0991,
+    "和歌山県": 0.1006,
+    "鳥取県": 0.0986,
+    "島根県": 0.0994,
+    "岡山県": 0.1005,
+    "広島県": 0.0978,
+    "山口県": 0.1015,
+    "徳島県": 0.1024,
+    "香川県": 0.1002,
+    "愛媛県": 0.0998,
+    "高知県": 0.1005,
+    "福岡県": 0.1011,
+    "佐賀県": 0.1055,
+    "長崎県": 0.1006,
+    "熊本県": 0.1008,
+    "大分県": 0.1008,
+    "宮崎県": 0.0977,
+    "鹿児島県": 0.1013,
+    "沖縄県": 0.0944
+};
+
+// 都道府県のselectにオプションを追加
+window.onload = function() {
+    const prefSelect = document.getElementById('prefecture');
+    for (const [pref, rate] of Object.entries(prefectureRates)) {
+        const option = document.createElement('option');
+        option.value = pref;
+        option.textContent = pref;
+        prefSelect.appendChild(option);
+    }
+    prefSelect.value = '京都府'; // デフォルトを京都に設定
+};
+
+function formatYen(value) {
+    return value.toLocaleString('ja-JP', { style: 'currency', currency: 'JPY', minimumFractionDigits: 0 });
+}
+
+function calculateSalary() {
+    // 入力値を取得
+    const salary = parseFloat(document.getElementById('salary').value) || 0;
+    const overtime = parseFloat(document.getElementById('overtime').value) || 0;
+    const commute = parseFloat(document.getElementById('commute').value) || 0;
+    const pref = document.getElementById('prefecture').value;
+    const ageCat = document.getElementById('ageCategory').value;
+    const dependents = parseInt(document.getElementById('dependents').value) || 0;
+    const industryRatePerMil = parseFloat(document.getElementById('industryRate').value);
+    const workerCompRate = isNaN(industryRatePerMil) ? 0 : industryRatePerMil / 1000;
+
+    // 健康保険料率
+    const healthRate = prefectureRates[pref] || 0.099; // 万が一未定義なら平均的な値
+    const nursingRate = 0.0162; // 介護保険料率【805398291529350†L687-L687】
+    const useNursing = (ageCat === '40to64') ? nursingRate : 0;
+    const totalMedicalRate = healthRate + useNursing;
+
+    // 子ども・子育て支援金率（労使折半）【76711944467675†L64-L67】
+    const childSupportRate = 0.0023;
+    // 子ども・子育て拠出金率（事業主のみ）【852076611167117†L38-L40】
+    const childContributionRate = 0.0036;
+
+    // 厚生年金保険料率（固定）【335169319671034†L214-L216】
+    const pensionRate = 0.183;
+
+    // 雇用保険料率（令和8年度）【83758560366292†L42-L55】
+    const employmentEmployeeRate = 0.005;
+    const employmentEmployerRate = 0.0085;
+
+    // 被保険者給与（健康保険や年金の対象になる額）
+    // 通勤手当も標準報酬の対象となる（非課税でも）
+    const insuredSalary = salary + overtime + commute;
+
+    // 健康保険・介護保険料
+    const employeeHealth = insuredSalary * (totalMedicalRate / 2);
+    const employerHealth = insuredSalary * (totalMedicalRate / 2);
+
+    // 厚生年金保険料
+    const employeePension = insuredSalary * (pensionRate / 2);
+    const employerPension = insuredSalary * (pensionRate / 2);
+
+    // 雇用保険料
+    const employeeEmployment = insuredSalary * employmentEmployeeRate;
+    const employerEmployment = insuredSalary * employmentEmployerRate;
+
+    // 子ども・子育て支援金（労使折半）
+    const employeeChildSupport = insuredSalary * (childSupportRate / 2);
+    const employerChildSupport = insuredSalary * (childSupportRate / 2);
+
+    // 子ども・子育て拠出金（事業主のみ）
+    const employerChildContribution = insuredSalary * childContributionRate;
+
+    // 労災保険料（事業主のみ）
+    const employerWorkerComp = insuredSalary * workerCompRate;
+
+    // 社会保険料総額
+    const totalEmployeeSocial = employeeHealth + employeePension + employeeEmployment + employeeChildSupport;
+    const totalEmployerSocial = employerHealth + employerPension + employerEmployment + employerChildSupport + employerChildContribution + employerWorkerComp;
+
+    // 通勤手当の非課税分（公共交通機関利用を前提）。上限15万円【805398291529350†L302-L517】
+    const taxFreeCommute = Math.min(commute, 150000);
+
+    // 課税対象となる給与額（所得税計算用）
+    const taxableIncome = salary + overtime + commute - taxFreeCommute;
+    // 社会保険料控除後の給与等の金額A
+    const A = taxableIncome - totalEmployeeSocial;
+    const A_nonneg = Math.max(A, 0);
+
+    // 給与所得控除（財務省の別表第一）【809974173018591†L60-L80】
+    let kyuyoKoujo;
+    if (A_nonneg <= 158333) {
+        kyuyoKoujo = 54167;
+    } else if (A_nonneg <= 299999) {
+        kyuyoKoujo = A_nonneg * 0.30 + 6667;
+    } else if (A_nonneg <= 549999) {
+        kyuyoKoujo = A_nonneg * 0.20 + 36667;
+    } else if (A_nonneg <= 708330) {
+        kyuyoKoujo = A_nonneg * 0.10 + 91667;
+    } else {
+        kyuyoKoujo = 162500;
+    }
+
+    // 基礎控除額【809974173018591†L82-L102】
+    let kisoKoujo;
+    if (A_nonneg <= 2120833) {
+        kisoKoujo = 48334;
+    } else if (A_nonneg <= 2162499) {
+        kisoKoujo = 40000;
+    } else if (A_nonneg <= 2204166) {
+        kisoKoujo = 26667;
+    } else if (A_nonneg <= 2245833) {
+        kisoKoujo = 13334;
+    } else {
+        kisoKoujo = 0;
+    }
+
+    // 扶養控除額（31,667円×扶養人数）【809974173018591†L46-L57】
+    const fuyoKoujo = 31667 * dependents;
+
+    // 課税給与所得金額B
+    let B = A_nonneg - kyuyoKoujo - kisoKoujo - fuyoKoujo;
+    if (B < 0) B = 0;
+
+    // 源泉所得税（令和8年度の月額表に基づく概算）【809974173018591†L104-L130】
+    let incomeTax;
+    if (B <= 162500) {
+        incomeTax = B * 0.05105;
+    } else if (B <= 275000) {
+        incomeTax = B * 0.10210 - 8296;
+    } else if (B <= 579166) {
+        incomeTax = B * 0.20420 - 36374;
+    } else if (B <= 750000) {
+        incomeTax = B * 0.23483 - 54113;
+    } else if (B <= 1500000) {
+        incomeTax = B * 0.33693 - 130688;
+    } else if (B <= 3333333) {
+        incomeTax = B * 0.40840 - 237893;
+    } else {
+        incomeTax = B * 0.45945 - 408061;
+    }
+    incomeTax = Math.floor(incomeTax + 0.5); // 四捨五入して整数円へ
+
+    // 手取り額
+    const netSalary = salary + overtime + commute - taxFreeCommute - totalEmployeeSocial - incomeTax;
+
+    // 事業主総コスト
+    const employerTotalCost = salary + overtime + commute + totalEmployerSocial;
+
+    // 結果表示
+    const tbody = document.getElementById('breakdownBody');
+    tbody.innerHTML = '';
+    function appendRow(label, employeeAmount, employerAmount) {
+        const tr = document.createElement('tr');
+        const tdLabel = document.createElement('td');
+        const tdEmployee = document.createElement('td');
+        const tdEmployer = document.createElement('td');
+        tdLabel.textContent = label;
+        tdEmployee.textContent = formatYen(Math.round(employeeAmount));
+        tdEmployer.textContent = formatYen(Math.round(employerAmount));
+        tr.appendChild(tdLabel);
+        tr.appendChild(tdEmployee);
+        tr.appendChild(tdEmployer);
+        tbody.appendChild(tr);
+    }
+    appendRow('健康保険料（含介護保険）', employeeHealth, employerHealth);
+    appendRow('厚生年金保険料', employeePension, employerPension);
+    appendRow('雇用保険料', employeeEmployment, employerEmployment);
+    appendRow('子ども・子育て支援金', employeeChildSupport, employerChildSupport);
+    appendRow('子ども・子育て拠出金', 0, employerChildContribution);
+    if (workerCompRate > 0) {
+        appendRow('労災保険料', 0, employerWorkerComp);
+    }
+    appendRow('所得税（概算）', incomeTax, 0);
+
+    const tfoot = document.getElementById('summaryFoot');
+    tfoot.innerHTML = '';
+    let trNet = document.createElement('tr');
+    trNet.innerHTML = '<th>手取り額</th><th>' + formatYen(Math.round(netSalary)) + '</th><th>–</th>';
+    tfoot.appendChild(trNet);
+    let trEmp = document.createElement('tr');
+    trEmp.innerHTML = '<th>事業主負担合計</th><th>–</th><th>' + formatYen(Math.round(totalEmployerSocial)) + '</th>';
+    tfoot.appendChild(trEmp);
+    let trCost = document.createElement('tr');
+    trCost.innerHTML = '<th>事業主総コスト（給与＋手当＋負担額）</th><th>–</th><th>' + formatYen(Math.round(employerTotalCost)) + '</th>';
+    tfoot.appendChild(trCost);
+    let annualRow = document.createElement('tr');
+    annualRow.innerHTML = '<th>年間手取り額</th><th>' + formatYen(Math.round(netSalary * 12)) + '</th><th>年間負担合計: ' + formatYen(Math.round(totalEmployerSocial * 12)) + '</th>';
+    tfoot.appendChild(annualRow);
+
+    document.getElementById('result').style.display = 'block';
+}
+</script>
+
+</body>
+</html>
